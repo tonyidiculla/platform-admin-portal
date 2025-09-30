@@ -25,8 +25,8 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
       return { success: true, data: data?.data };
@@ -37,13 +37,37 @@ export class CouponService {
   }
 
   /**
-   * Get all coupons with optional filters
+   * Get all coupons with optional filters and pagination
    */
-  static async getCoupons(filters?: CouponFilters): Promise<{ success: boolean; data?: Coupon[]; error?: string }> {
+  static async getCoupons(
+    filters?: CouponFilters, 
+    options?: { limit?: number; offset?: number }
+  ): Promise<{ success: boolean; data?: Coupon[]; total?: number; error?: string }> {
     try {
+      // Transform filters to match database structure
+      const dbFilters: any = {};
+      
+      if (filters?.search) {
+        dbFilters.code = filters.search;
+      }
+      
+      if (filters?.status) {
+        if (filters.status === 'active') {
+          dbFilters.is_active = true;
+          dbFilters.valid_on = new Date().toISOString();
+        } else if (filters.status === 'inactive') {
+          dbFilters.is_active = false;
+        }
+      }
+      
+      if (filters?.coupon_type) {
+        dbFilters.coupon_type = filters.coupon_type;
+      }
+
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'read',
-        filters: filters || {}
+        filters: dbFilters,
+        options: options || {}
       });
 
       if (error) {
@@ -51,11 +75,15 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
-      return { success: true, data: data?.data || [] };
+      return { 
+        success: true, 
+        data: data?.data || [], 
+        total: data?.total 
+      };
     } catch (error) {
       console.error('Get coupons exception:', error);
       return { success: false, error: 'Failed to fetch coupons' };
@@ -68,8 +96,8 @@ export class CouponService {
   static async getCouponById(couponId: string): Promise<{ success: boolean; data?: Coupon; error?: string }> {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
-        action: 'read',
-        coupon_id: couponId
+        action: 'get',
+        p_coupon_id: couponId
       });
 
       if (error) {
@@ -77,12 +105,11 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
-      const coupons = data?.data || [];
-      return { success: true, data: coupons[0] || null };
+      return { success: true, data: data?.data };
     } catch (error) {
       console.error('Get coupon by ID exception:', error);
       return { success: false, error: 'Failed to fetch coupon' };
@@ -96,7 +123,7 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'update',
-        coupon_id: couponId,
+        p_coupon_id: couponId,
         coupon_data: couponData
       });
 
@@ -105,8 +132,8 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
       return { success: true, data: data?.data };
@@ -123,7 +150,7 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'delete',
-        coupon_id: couponId
+        p_coupon_id: couponId
       });
 
       if (error) {
@@ -131,8 +158,8 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
       return { success: true };
@@ -145,11 +172,20 @@ export class CouponService {
   /**
    * Validate a coupon by code
    */
-  static async validateCoupon(code: string): Promise<CouponValidationResult> {
+  static async validateCoupon(
+    code: string, 
+    orderAmount?: number, 
+    currency: string = 'USD'
+  ): Promise<CouponValidationResult> {
     try {
+      const couponData: any = { code, currency };
+      if (orderAmount !== undefined) {
+        couponData.order_amount = orderAmount;
+      }
+
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'validate',
-        coupon_data: { code }
+        coupon_data: couponData
       });
 
       if (error) {
@@ -157,16 +193,15 @@ export class CouponService {
         return { valid: false, error_message: error.message };
       }
 
-      if (data?.error) {
-        return { valid: false, error_message: data.error };
+      if (data?.status === 'error') {
+        return { valid: false, error_message: data.message || data.error };
       }
 
       return {
         valid: data?.valid || false,
         coupon: data?.coupon,
         discount_amount: data?.discount_amount,
-        error_message: data?.error_message,
-        warnings: data?.warnings
+        error_message: data?.reason || data?.error_message
       };
     } catch (error) {
       console.error('Validate coupon exception:', error);
@@ -177,12 +212,17 @@ export class CouponService {
   /**
    * Apply a coupon (increment usage count)
    */
-  static async applyCoupon(code: string, orderAmount?: number): Promise<ApplyCouponResult> {
+  static async applyCoupon(
+    code: string, 
+    orderAmount: number, 
+    currency: string = 'USD'
+  ): Promise<ApplyCouponResult> {
     try {
-      const couponData: any = { code };
-      if (orderAmount !== undefined) {
-        couponData.order_amount = orderAmount;
-      }
+      const couponData = { 
+        code, 
+        order_amount: orderAmount,
+        currency 
+      };
 
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'apply',
@@ -194,14 +234,14 @@ export class CouponService {
         return { success: false, error_message: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error_message: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error_message: data.message || data.error };
       }
 
       return {
-        success: data?.success || false,
-        coupon_id: data?.coupon_id,
-        discount_amount: data?.discount_amount,
+        success: data?.status === 'success',
+        coupon_id: data?.coupon?.id,
+        discount_amount: data?.discount_applied,
         final_amount: data?.final_amount,
         error_message: data?.error_message
       };
@@ -225,11 +265,21 @@ export class CouponService {
         return { success: false, error: error.message };
       }
 
-      if (data?.error) {
-        return { success: false, error: data.error };
+      if (data?.status === 'error') {
+        return { success: false, error: data.message || data.error };
       }
 
-      return { success: true, data: data?.data };
+      // Transform the stats data to match the expected interface
+      const statsData = data?.data;
+      const transformedStats: CouponStats = {
+        total: statsData?.total_coupons || 0,
+        active: statsData?.active_coupons || 0,
+        expired: 0, // Calculate this if needed based on valid_until
+        inactive: (statsData?.total_coupons || 0) - (statsData?.active_coupons || 0),
+        totalUsage: statsData?.total_usage || 0
+      };
+
+      return { success: true, data: transformedStats };
     } catch (error) {
       console.error('Get coupon stats exception:', error);
       return { success: false, error: 'Failed to fetch coupon statistics' };
