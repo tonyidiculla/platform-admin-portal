@@ -67,7 +67,7 @@ const UniversalEntitySwitcher = () => {
       console.log('🚀 PlatformEntitySwitcher: fetchAccessibleEntities starting...');
       
       // Use the CRUD function with proper parameters
-      const { data, error } = await supabase.rpc('crud_entity_master_l01_function', {
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', {
         operation: 'READ'
       });
 

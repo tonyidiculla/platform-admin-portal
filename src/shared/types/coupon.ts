@@ -10,7 +10,6 @@ export interface Coupon {
   usage_limit: number | null;
   usage_count: number;
   is_active: boolean;
-  applicable_solution_types: string[] | null;
   coupon_type: 'promo' | 'partner' | 'referral';
   partner_id: string | null;
   target_user_id: string | null;
@@ -35,7 +34,6 @@ export interface CreateCouponData {
   valid_from: string;
   valid_until?: string;
   usage_limit?: number;
-  applicable_solution_types?: string[];
   coupon_type?: 'promo' | 'partner' | 'referral';
   minimum_order_value?: number;
   maximum_discount_amount?: number;
@@ -53,7 +51,6 @@ export interface UpdateCouponData {
   valid_from?: string;
   valid_until?: string;
   usage_limit?: number;
-  applicable_solution_types?: string[];
   coupon_type?: 'promo' | 'partner' | 'referral';
   minimum_order_value?: number;
   maximum_discount_amount?: number;
@@ -67,7 +64,6 @@ export interface CouponFilters {
   search?: string;
   status?: 'all' | 'active' | 'expired' | 'inactive';
   coupon_type?: 'promo' | 'partner' | 'referral';
-  applicable_solution_types?: string[];
 }
 
 export interface CouponValidationResult {

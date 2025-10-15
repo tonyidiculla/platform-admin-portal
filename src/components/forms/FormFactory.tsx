@@ -30,6 +30,7 @@ export type FieldType =
   | 'radio' 
   | 'date' 
   | 'file'
+  | 'color'
   | 'hidden';
 
 export interface SelectOption {
@@ -341,6 +342,25 @@ const FormFactory: React.FC<FormFactoryProps> = ({
                           formField.onChange(field.multiple ? files : files?.[0]);
                         }}
                       />
+                    );
+                    
+                  case 'color':
+                    return (
+                      <div className="flex items-center space-x-2">
+                        <Input
+                          type="color"
+                          className="w-12 h-10 p-1 border rounded cursor-pointer"
+                          disabled={field.disabled || loading}
+                          {...formField}
+                        />
+                        <Input
+                          type="text"
+                          placeholder={field.placeholder || "#000000"}
+                          disabled={field.disabled || loading}
+                          className="flex-1"
+                          {...formField}
+                        />
+                      </div>
                     );
                     
                   case 'hidden':

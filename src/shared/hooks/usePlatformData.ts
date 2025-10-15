@@ -49,9 +49,8 @@ export const usePlatformData = () => {
   // Simple fetch organizations without complex caching
   const fetchOrganizations = useCallback(async (): Promise<Organization[]> => {
     try {
-      const { data, error } = await supabase.rpc('crud_entity_master_l01_function', {
-        operation: 'READ',
-        filter_entity_type: 'organization'
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', {
+        operation: 'READ'
       });
 
       if (error) throw error;
@@ -80,7 +79,7 @@ export const usePlatformData = () => {
   // Simple fetch entities for a specific organization
   const fetchEntitiesForOrganization = useCallback(async (organizationId: string): Promise<Entity[]> => {
     try {
-      const { data, error } = await supabase.rpc('crud_entity_master_l01_function', {
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', {
         operation: 'READ',
         filter_organization_id: organizationId
       });

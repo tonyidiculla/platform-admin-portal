@@ -17,7 +17,9 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'create',
-        coupon_data: couponData
+        coupon_data: couponData,
+        p_coupon_id: null,
+        filters: null
       });
 
       if (error) {
@@ -64,10 +66,19 @@ export class CouponService {
         dbFilters.coupon_type = filters.coupon_type;
       }
 
+      // Add pagination options to filters
+      if (options?.limit) {
+        dbFilters.limit = options.limit;
+      }
+      if (options?.offset) {
+        dbFilters.offset = options.offset;
+      }
+
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'read',
-        filters: dbFilters,
-        options: options || {}
+        coupon_data: null,
+        p_coupon_id: null,
+        filters: dbFilters
       });
 
       if (error) {
@@ -97,7 +108,9 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'get',
-        p_coupon_id: couponId
+        coupon_data: null,
+        p_coupon_id: couponId,
+        filters: null
       });
 
       if (error) {
@@ -123,8 +136,9 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'update',
+        coupon_data: couponData,
         p_coupon_id: couponId,
-        coupon_data: couponData
+        filters: null
       });
 
       if (error) {
@@ -150,7 +164,9 @@ export class CouponService {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'delete',
-        p_coupon_id: couponId
+        coupon_data: null,
+        p_coupon_id: couponId,
+        filters: null
       });
 
       if (error) {
@@ -185,7 +201,9 @@ export class CouponService {
 
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'validate',
-        coupon_data: couponData
+        coupon_data: couponData,
+        p_coupon_id: null,
+        filters: null
       });
 
       if (error) {
@@ -226,7 +244,9 @@ export class CouponService {
 
       const { data, error } = await supabase.rpc('crud_coupons', {
         action: 'apply',
-        coupon_data: couponData
+        coupon_data: couponData,
+        p_coupon_id: null,
+        filters: null
       });
 
       if (error) {
@@ -257,7 +277,10 @@ export class CouponService {
   static async getCouponStats(): Promise<{ success: boolean; data?: CouponStats; error?: string }> {
     try {
       const { data, error } = await supabase.rpc('crud_coupons', {
-        action: 'stats'
+        action: 'stats',
+        coupon_data: null,
+        p_coupon_id: null,
+        filters: null
       });
 
       if (error) {

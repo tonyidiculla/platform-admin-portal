@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/shared/contexts/AuthContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Building, Plus, Search, Users, Hospital, Store, Edit, Trash2, Eye, MapPin, Mail, Phone, Globe, Calendar, CheckCircle, XCircle, Power, PowerOff, Check, X, UserX, Settings, Clock, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ManagerSearchModal } from "@/components/forms/ManagerSearchModal";
+import { OrganizationModal } from "./components/OrganizationCreationModal";
 
 import { format } from "date-fns";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -48,15 +51,16 @@ interface Organization {
   postal_code?: string;
   country?: string;
   phone?: string;
-  email?: string;
   website?: string;
-  contact_person?: string;
   assigned_manager_id?: string;
   assigned_manager_contact?: string;
+  // Manager profile fields
+  manager_first_name?: string;
+  manager_last_name?: string;
+  manager_email?: string;
   currency?: string;
   language?: string;
   vat_gst_number?: string;
-  emergency_contact_number?: string;
   notes?: string;
   organization_type?: string;
   regulation_status?: string;
@@ -70,12 +74,19 @@ interface Organization {
   incorporation_date?: string;
   certification_date?: string;
   accreditation_body?: string;
-  billing_email?: string;
   subscription_status?: string;
   subscription_tier?: string;
   subscription_end?: string;
   max_users?: number;
   max_hospitals?: number;
+  // Additional fields
+  brand_name?: string;
+  is_regulated?: boolean;
+  // Owner fields
+  owner_first_name?: string;
+  owner_last_name?: string;
+  owner_email?: string;
+  owner_user_id?: string;
   is_active: string; // 'active' | 'inactive' | 'pending' | 'suspended'
   created_at: string;
   updated_at: string;
@@ -90,6 +101,7 @@ interface Organization {
 }
 
 const PlatformOrganizations = () => {
+  const { user, profile } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [editingOrg, setEditingOrg] = useState<Organization | null>(null);
@@ -97,56 +109,69 @@ const PlatformOrganizations = () => {
   const [deletingOrg, setDeletingOrg] = useState<Organization | null>(null);
   const [deletionReason, setDeletionReason] = useState("");
   const [showDeletedEntities, setShowDeletedEntities] = useState(false);
+  const [assignMeAsOwner, setAssignMeAsOwner] = useState(false);
   const [assignMeAsManager, setAssignMeAsManager] = useState(false);
+  const [creatingOrg, setCreatingOrg] = useState(false);
+  const [showOrgModal, setShowOrgModal] = useState(false);
+  const [orgModalMode, setOrgModalMode] = useState<'create' | 'edit'>('create');
+  const [selectedOrgForModal, setSelectedOrgForModal] = useState<Organization | null>(null);
   const queryClient = useQueryClient();
 
-  // Get current user
-  const { data: currentUser } = useQuery({
-    queryKey: ['current-user'],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      return user;
-    }
-  });
+
+
+
 
   // Fetch all user profiles for manager assignment
   const { data: userProfiles = [] } = useQuery({
     queryKey: ['user-profiles'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('global.profiles')
-        .select('user_id, first_name, last_name, email')
-        .eq('is_active', 'active')
-        .order('first_name', { ascending: true });
+      console.log('🔍 Fetching user profiles from global.profiles...');
       
-      if (error) {
-        console.error('Error fetching user profiles:', error);
+      try {
+        // Temporary: Use direct table query instead of RPC function
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('user_id, first_name, last_name, email')
+          .limit(100);
+        
+        if (error) {
+          console.error('❌ Error fetching user profiles:', error);
+          return [];
+        }
+        
+        console.log('✅ User profiles fetched successfully:', data?.length || 0, 'records');
+        return data || [];
+        
+      } catch (err) {
+        console.error('❌ Exception fetching user profiles:', err);
         return [];
       }
-      
-      return data || [];
-    }
+    },
+    retry: 1,
+    retryDelay: 1000
   });
 
+
+
   // Fetch all entities (organizations, hospitals, stores, etc.)
-  const { data: organizations = [], isLoading, error } = useQuery({
+  const { data: organizations = [], isLoading, error, refetch } = useQuery({
     queryKey: ['platform-entities', showDeletedEntities],
     queryFn: async () => {
       console.log('🔍 Fetching organizations using CRUD function...');
       
-      const { data, error } = await supabase.rpc('crud_entity_master_l01_function', {
-        operation: 'READ'
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', {
+        operation: 'read'
       });
 
       console.log('📊 CRUD function result:', { data, error, count: data?.data?.length });
 
       if (error) {
-        console.error('❌ RPC crud_entity_master_l01_function error:', error);
+        console.error('❌ RPC crud_entity_master_l01 error:', error);
         throw error;
       }
       
       if (!data) {
-        console.warn('⚠️ No data returned from crud_entity_master_l01_function');
+        console.warn('⚠️ No data returned from crud_entity_master_l01');
         return [];
       }
       
@@ -167,18 +192,18 @@ const PlatformOrganizations = () => {
         postal_code: entity.postal_code || '',
         country: entity.country || '',
         phone: entity.phone || '',
-        email: entity.email || '',
         website: entity.website || '',
-        contact_person: entity.contact_person || '',
         assigned_manager_id: entity.assigned_manager_id || '',
         assigned_manager_contact: entity.assigned_manager_contact || '',
+        // Manager profile fields
+        manager_first_name: entity.manager_first_name || '',
+        manager_last_name: entity.manager_last_name || '',
+        manager_email: entity.manager_email || '',
         currency: entity.currency || '',
         language: entity.language || '',
         vat_gst_number: entity.vat_gst_number || '',
-        emergency_contact_number: entity.emergency_contact_number || '',
         notes: entity.notes || '',
         business_registration_number: entity.business_registration_number || '',
-        billing_email: entity.billing_email || entity.email || '',
         primary_color: entity.primary_color || '',
         accent_color: entity.accent_color || '',
         incorporation_date: entity.incorporation_date || '',
@@ -216,31 +241,51 @@ const PlatformOrganizations = () => {
   // Update organization mutation
   const updateOrgMutation = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<Organization> & { id: string }) => {
-      const { data, error } = await supabase
-        .rpc('update_global_organization_entity', {
-          p_entity_id: id,
-          p_entity_name: updates.entity_name,
-          p_billing_email: updates.billing_email,
-          p_country: updates.country,
-          p_entity_type: updates.entity_type,
-          p_address: updates.address,
-          p_city: updates.city,
-          p_state: updates.state,
-          p_postal_code: updates.postal_code,
-          p_phone: updates.phone,
-          p_email: updates.email,
-          p_website: updates.website,
-          p_contact_person: updates.contact_person,
-          p_assigned_manager_id: updates.assigned_manager_id,
-          p_assigned_manager_contact: updates.assigned_manager_contact,
-          p_currency: updates.currency,
-          p_language: updates.language,
-          p_vat_gst_number: updates.vat_gst_number,
-          p_emergency_contact_number: updates.emergency_contact_number,
-          p_notes: updates.notes,
-          p_description: updates.description,
-          p_is_active: updates.is_active
-        });
+      // Build parameters object with only the values that are provided
+      const params: any = {
+        operation: 'UPDATE',
+        p_entity_id: id
+      };
+
+      // Add all supported parameters - new function supports ALL columns
+      if (updates.entity_name !== undefined) params.p_entity_name = updates.entity_name;
+      if (updates.entity_type !== undefined) params.p_entity_type = updates.entity_type;
+      if (updates.display_name !== undefined) params.p_display_name = updates.display_name;
+      if (updates.description !== undefined) params.p_description = updates.description;
+      if (updates.address !== undefined) params.p_address = updates.address;
+      if (updates.city !== undefined) params.p_city = updates.city;
+      if (updates.state !== undefined) params.p_state = updates.state;
+      if (updates.postal_code !== undefined) params.p_postal_code = updates.postal_code;
+      if (updates.country !== undefined) params.p_country = updates.country;
+      if (updates.phone !== undefined) params.p_phone = updates.phone;
+      if (updates.website !== undefined) params.p_website = updates.website;
+      if (updates.assigned_manager_id !== undefined) params.p_assigned_manager_id = updates.assigned_manager_id;
+      if (updates.assigned_manager_contact !== undefined) params.p_assigned_manager_contact = updates.assigned_manager_contact;
+      // Manager profile fields
+      if (updates.manager_first_name !== undefined) params.p_manager_first_name = updates.manager_first_name;
+      if (updates.manager_last_name !== undefined) params.p_manager_last_name = updates.manager_last_name;
+      if (updates.manager_email !== undefined) params.p_manager_email = updates.manager_email;
+      if (updates.currency !== undefined) params.p_currency = updates.currency;
+      if (updates.language !== undefined) params.p_language = updates.language;
+      if (updates.vat_gst_number !== undefined) params.p_vat_gst_number = updates.vat_gst_number;
+      if (updates.notes !== undefined) params.p_notes = updates.notes;
+      if (updates.is_active !== undefined) params.p_is_active = updates.is_active;
+      if (updates.accent_color !== undefined) params.p_accent_color = updates.accent_color;
+      
+      // Owner fields
+      if (updates.owner_first_name !== undefined) params.p_owner_first_name = updates.owner_first_name;
+      if (updates.owner_last_name !== undefined) params.p_owner_last_name = updates.owner_last_name;
+      if (updates.owner_email !== undefined) params.p_owner_email = updates.owner_email;
+      if (updates.owner_user_id !== undefined) params.p_owner_user_id = updates.owner_user_id;
+      
+      // Additional fields
+      if (updates.display_name !== undefined) params.p_display_name = updates.display_name;
+      if (updates.brand_name !== undefined) params.p_brand_name = updates.brand_name;
+      if (updates.incorporation_date !== undefined) params.p_incorporation_date = updates.incorporation_date;
+      if (updates.business_registration_number !== undefined) params.p_business_registration_number = updates.business_registration_number;
+      if (updates.is_regulated !== undefined) params.p_is_regulated = updates.is_regulated;
+
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', params);
       
       if (error) throw error;
       return data;
@@ -252,6 +297,75 @@ const PlatformOrganizations = () => {
     },
     onError: (error) => {
       toast.error(`Failed to update organization: ${error.message}`);
+    }
+  });
+
+  const createOrgMutation = useMutation({
+    mutationFn: async (newOrg: any) => {
+      console.log('🚀 createOrgMutation called with newOrg:', newOrg);
+      
+      const params: any = {
+        operation: 'CREATE',
+        p_entity_name: newOrg.entity_name,
+        p_entity_type: newOrg.entity_type || 'organization',
+        p_country: newOrg.country,
+        p_is_active: newOrg.is_active || 'active',
+        p_status: 'active'
+      };
+      
+      // Add optional fields
+      if (newOrg.address) params.p_address = newOrg.address;
+      if (newOrg.postal_code) params.p_postal_code = newOrg.postal_code;
+      if (newOrg.city) params.p_city = newOrg.city;
+      if (newOrg.state) params.p_state = newOrg.state;
+      if (newOrg.phone) params.p_phone = newOrg.phone;
+      if (newOrg.website) params.p_website = newOrg.website;
+      if (newOrg.assigned_manager_id) params.p_assigned_manager_id = newOrg.assigned_manager_id;
+      if (newOrg.assigned_manager_contact) params.p_assigned_manager_contact = newOrg.assigned_manager_contact;
+      // Manager profile fields
+      if (newOrg.manager_first_name) params.p_manager_first_name = newOrg.manager_first_name;
+      if (newOrg.manager_last_name) params.p_manager_last_name = newOrg.manager_last_name;
+      if (newOrg.manager_email) params.p_manager_email = newOrg.manager_email;
+      if (newOrg.currency) params.p_currency = newOrg.currency;
+      if (newOrg.language) params.p_language = newOrg.language;
+      if (newOrg.vat_gst_number) params.p_vat_gst_number = newOrg.vat_gst_number;
+      if (newOrg.notes) params.p_notes = newOrg.notes;
+      if (newOrg.description) params.p_description = newOrg.description;
+      
+      // Owner fields
+      if (newOrg.owner_first_name) params.p_owner_first_name = newOrg.owner_first_name;
+      if (newOrg.owner_last_name) params.p_owner_last_name = newOrg.owner_last_name;
+      if (newOrg.owner_email) params.p_owner_email = newOrg.owner_email;
+      if (newOrg.owner_user_id) params.p_owner_user_id = newOrg.owner_user_id;
+      
+      // Additional fields
+      if (newOrg.display_name) params.p_display_name = newOrg.display_name;
+      if (newOrg.brand_name) params.p_brand_name = newOrg.brand_name;
+      if (newOrg.incorporation_date) params.p_incorporation_date = newOrg.incorporation_date;
+      if (newOrg.business_registration_number) params.p_business_registration_number = newOrg.business_registration_number;
+      if (newOrg.is_regulated !== undefined) params.p_is_regulated = newOrg.is_regulated;
+
+      console.log('📤 Sending create parameters to CRUD function:', params);
+      
+      const { data, error } = await supabase.rpc('crud_entity_master_l01', params);
+      
+      console.log('📥 CRUD create response:', { data, error });
+      
+      if (error) {
+        console.error('❌ Database create error:', error);
+        throw error;
+      }
+      
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['platform-entities'] });
+      toast.success("Organization created successfully");
+      setCreatingOrg(false);
+    },
+    onError: (error) => {
+      console.error('❌ Create organization error:', error);
+      toast.error(`Failed to create organization: ${error.message}`);
     }
   });
 
@@ -419,14 +533,14 @@ const PlatformOrganizations = () => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     
-    // Handle assigned_manager_contact special case
-    const managerContact = formData.get('assigned_manager_contact') as string;
-    const assignedManagerContact = managerContact === 'none' ? undefined : managerContact;
+    console.log('🚀 FORM SUBMITTED! handleUpdateOrganization triggered');
+    console.log('🔍 Event details:', event);
+    console.log('🔍 Event type:', event.type);
+    console.log('🔍 Event target:', event.target);
     
     const updates = {
       id: editingOrg.entity_id,
       entity_name: formData.get('name') as string,
-      billing_email: formData.get('billing_email') as string || formData.get('email') as string, // Use contact email if billing email not provided
       country: formData.get('country') as string,
       entity_type: editingOrg.entity_type, // Don't allow changing entity type
       address: formData.get('address') as string || undefined,
@@ -434,22 +548,86 @@ const PlatformOrganizations = () => {
       city: formData.get('city') as string || undefined,
       state: formData.get('state') as string || undefined,
       phone: formData.get('phone') as string || undefined,
-      email: formData.get('email') as string,
       website: formData.get('website') as string || undefined,
-      contact_person: formData.get('contact_person') as string || undefined,
       assigned_manager_id: formData.get('assigned_manager_id') as string || undefined,
-      assigned_manager_contact: assignedManagerContact,
+      assigned_manager_contact: formData.get('assigned_manager_contact') as string || undefined,
       currency: formData.get('currency') as string || undefined,
       language: formData.get('language') as string || undefined,
       vat_gst_number: formData.get('vat_gst_number') as string || undefined,
-      emergency_contact_number: formData.get('emergency_contact_number') as string || undefined,
       notes: formData.get('notes') as string || undefined,
       description: formData.get('description') as string || undefined,
-      is_active: formData.get('is_active') as string
+      is_active: formData.get('is_active') as string,
+      // Additional fields
+      display_name: formData.get('display_name') as string || undefined,
+      brand_name: formData.get('brand_name') as string || undefined,
+      incorporation_date: formData.get('incorporation_date') as string || undefined,
+      business_registration_number: formData.get('business_registration_number') as string || undefined,
+      is_regulated: formData.get('is_regulated') === 'true',
+      // Owner fields
+      owner_first_name: formData.get('owner_first_name') as string || undefined,
+      owner_last_name: formData.get('owner_last_name') as string || undefined,
+      owner_email: formData.get('owner_email') as string || undefined,
+      owner_user_id: assignMeAsOwner && user ? user.id : undefined,
+      // Manager profile fields
+      manager_first_name: formData.get('manager_first_name') as string || undefined,
+      manager_last_name: formData.get('manager_last_name') as string || undefined,
+      manager_email: formData.get('manager_email') as string || undefined
     };
 
+    console.log('📤 Submitting organization updates:', updates);
     updateOrgMutation.mutate(updates);
   };
+
+  const handleCreateOrganization = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    
+    console.log('🚀 FORM SUBMITTED! handleCreateOrganization triggered');
+    console.log('🔍 Event details:', event);
+    console.log('🔍 Event type:', event.type);
+    console.log('🔍 Event target:', event.target);
+    console.log('🚀 Creating new organization with form data');
+    
+    const newOrg = {
+      entity_name: formData.get('name') as string,
+      entity_type: formData.get('entity_type') as string || 'organization',
+      country: formData.get('country') as string,
+      address: formData.get('address') as string || undefined,
+      postal_code: formData.get('postal_code') as string || undefined,
+      city: formData.get('city') as string || undefined,
+      state: formData.get('state') as string || undefined,
+      phone: formData.get('phone') as string || undefined,
+      website: formData.get('website') as string || undefined,
+      assigned_manager_id: formData.get('assigned_manager_id') as string || undefined,
+      assigned_manager_contact: formData.get('assigned_manager_contact') as string || undefined,
+      currency: formData.get('currency') as string || undefined,
+      language: formData.get('language') as string || undefined,
+      vat_gst_number: formData.get('vat_gst_number') as string || undefined,
+      notes: formData.get('notes') as string || undefined,
+      description: formData.get('description') as string || undefined,
+      is_active: 'active', // Default to active for new organizations
+      // Additional fields
+      display_name: formData.get('display_name') as string || undefined,
+      brand_name: formData.get('brand_name') as string || undefined,
+      incorporation_date: formData.get('incorporation_date') as string || undefined,
+      business_registration_number: formData.get('business_registration_number') as string || undefined,
+      is_regulated: formData.get('is_regulated') === 'true',
+      // Owner fields
+      owner_first_name: formData.get('owner_first_name') as string || undefined,
+      owner_last_name: formData.get('owner_last_name') as string || undefined,
+      owner_email: formData.get('owner_email') as string || undefined,
+      owner_user_id: assignMeAsOwner && user ? user.id : undefined,
+      // Manager profile fields
+      manager_first_name: formData.get('manager_first_name') as string || undefined,
+      manager_last_name: formData.get('manager_last_name') as string || undefined,
+      manager_email: formData.get('manager_email') as string || undefined
+    };
+    
+    console.log('📋 New organization data:', newOrg);
+    createOrgMutation.mutate(newOrg);
+  };
+
+
 
   const OrganizationForm = ({ organization, onSubmit, isSubmitting }: {
     organization?: Organization;
@@ -468,6 +646,18 @@ const PlatformOrganizations = () => {
           />
         </div>
         
+        <div className="space-y-2">
+          <Label htmlFor="display_name">Display Name</Label>
+          <Input
+            id="display_name"
+            name="display_name"
+            defaultValue={organization?.display_name}
+            placeholder="Friendly display name (optional)"
+          />
+        </div>
+      </div>
+      
+      <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="entity_type">Entity Type *</Label>
           {organization ? (
@@ -493,49 +683,106 @@ const PlatformOrganizations = () => {
             </Select>
           )}
         </div>
+        
+        <div className="space-y-2">
+          <Label htmlFor="brand_name">Brand Name</Label>
+          <Input
+            id="brand_name"
+            name="brand_name"
+            defaultValue={organization?.brand_name}
+            placeholder="Marketing/brand name (optional)"
+          />
+        </div>
       </div>
-
+      
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Contact Email *</Label>
+          <Label htmlFor="incorporation_date">Incorporation Date</Label>
           <Input
-            id="email"
-            name="email"
-            type="email"
-            defaultValue={organization?.email}
-            required
+            id="incorporation_date"
+            name="incorporation_date"
+            type="date"
+            defaultValue={organization?.incorporation_date}
           />
         </div>
         
         <div className="space-y-2">
-          <Label htmlFor="billing_email">Billing Email</Label>
+          <Label htmlFor="business_registration_number">Business Registration Number</Label>
           <Input
-            id="billing_email"
-            name="billing_email"
-            type="email"
-            defaultValue={organization?.billing_email}
-            placeholder="Leave blank to use contact email"
+            id="business_registration_number"
+            name="business_registration_number"
+            defaultValue={organization?.business_registration_number}
+            placeholder="e.g., 12345678901"
           />
         </div>
       </div>
 
+      {/* Incorporation certificate upload */}
+      <div className="space-y-2">
+        <Label htmlFor="incorporation_certificate">Incorporation Certificate</Label>
+        <Input
+          id="incorporation_certificate"
+          name="incorporation_certificate"
+          type="file"
+          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+          className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+        />
+        <p className="text-sm text-gray-500">
+          Upload your incorporation certificate (PDF, DOC, DOCX, JPG, PNG - Max 10MB)
+        </p>
+        {organization?.certificate_of_incorporation_url && (
+          <div className="flex items-center space-x-2 text-sm text-green-600">
+            <CheckCircle className="h-4 w-4" />
+            <span>Certificate uploaded</span>
+            <a 
+              href={organization.certificate_of_incorporation_url} 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              View
+            </a>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="phone">Phone</Label>
+          <Label htmlFor="vat_gst_number">VAT/GST Number</Label>
           <Input
-            id="phone"
-            name="phone"
-            defaultValue={organization?.phone}
+            id="vat_gst_number"
+            name="vat_gst_number"
+            defaultValue={organization?.vat_gst_number}
           />
         </div>
         
         <div className="space-y-2">
-          <Label htmlFor="emergency_contact_number">Emergency Contact</Label>
-          <Input
-            id="emergency_contact_number"
-            name="emergency_contact_number"
-            defaultValue={organization?.emergency_contact_number}
-          />
+          <Label htmlFor="is_regulated">Regulated Entity</Label>
+          <Select name="is_regulated" defaultValue={organization?.is_regulated ? "true" : "false"}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="false">No - Not regulated</SelectItem>
+              <SelectItem value="true">Yes - Regulated entity</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Section Divider */}
+      <div className="border-t pt-6 mt-6">
+        <h3 className="text-lg font-medium mb-4">Contact Information</h3>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="phone">Phone</Label>
+            <Input
+              id="phone"
+              name="phone"
+              defaultValue={organization?.phone}
+            />
+          </div>
         </div>
       </div>
 
@@ -599,91 +846,382 @@ const PlatformOrganizations = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="contact_person">Contact Person</Label>
-          <Input
-            id="contact_person"
-            name="contact_person"
-            defaultValue={organization?.contact_person}
+      {/* Owner Information Section */}
+      <div className="border-t pt-4">
+        <h3 className="text-lg font-medium mb-4">Owner Information</h3>
+        
+        <div className="flex items-center space-x-2 mb-4">
+          <Checkbox
+            id="assign_me_as_owner"
+            name="assign_me_as_owner"
+            checked={assignMeAsOwner}
+            onCheckedChange={(checked) => {
+              console.log('🔄 Owner checkbox changed:', checked);
+              setAssignMeAsOwner(!!checked);
+              
+              if (checked && user) {
+                console.log('🔍 Current user object:', user);
+                console.log('🔍 User metadata:', user.user_metadata);
+                console.log('🔍 Profile object:', profile);
+                
+                // Get the form element to ensure we're working within the correct context
+                const form = document.querySelector('form');
+                if (!form) {
+                  console.error('❌ Form not found');
+                  return;
+                }
+                
+                // Auto-populate owner fields with current user data
+                const ownerFirstNameInput = form.querySelector('[name="owner_first_name"]') as HTMLInputElement;
+                const ownerLastNameInput = form.querySelector('[name="owner_last_name"]') as HTMLInputElement;
+                const ownerEmailInput = form.querySelector('[name="owner_email"]') as HTMLInputElement;
+                
+                console.log('🔍 Found input elements:', {
+                  firstName: !!ownerFirstNameInput,
+                  lastName: !!ownerLastNameInput,
+                  email: !!ownerEmailInput
+                });
+                
+                // Only populate fields with actual data - no empty strings
+                if (ownerFirstNameInput && user.user_metadata?.first_name) {
+                  ownerFirstNameInput.value = user.user_metadata.first_name;
+                  ownerFirstNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerFirstNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set owner first name:', user.user_metadata.first_name);
+                }
+                
+                if (ownerLastNameInput && user.user_metadata?.last_name) {
+                  ownerLastNameInput.value = user.user_metadata.last_name;
+                  ownerLastNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerLastNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set owner last name:', user.user_metadata.last_name);
+                }
+                
+                if (ownerEmailInput && user.email) {
+                  ownerEmailInput.value = user.email;
+                  ownerEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerEmailInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set owner email:', user.email);
+                }
+                
+                // Also show a toast notification
+                toast.success(`Auto-populated owner fields with ${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`);
+                console.log('✅ Auto-populated owner fields with current user data');
+              } else if (!checked) {
+                // Clear owner fields when unchecked
+                const form = document.querySelector('form');
+                if (!form) return;
+                
+                const ownerFirstNameInput = form.querySelector('[name="owner_first_name"]') as HTMLInputElement;
+                const ownerLastNameInput = form.querySelector('[name="owner_last_name"]') as HTMLInputElement;
+                const ownerEmailInput = form.querySelector('[name="owner_email"]') as HTMLInputElement;
+                
+                if (ownerFirstNameInput) {
+                  ownerFirstNameInput.value = '';
+                  ownerFirstNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerFirstNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (ownerLastNameInput) {
+                  ownerLastNameInput.value = '';
+                  ownerLastNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerLastNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (ownerEmailInput) {
+                  ownerEmailInput.value = '';
+                  ownerEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  ownerEmailInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                
+                console.log('🔄 Cleared owner fields');
+              }
+            }}
           />
+          <Label htmlFor="assign_me_as_owner" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+            Assign me as organization owner
+          </Label>
+        </div>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="owner_first_name">Owner First Name</Label>
+            <Input
+              id="owner_first_name"
+              name="owner_first_name"
+              defaultValue={organization?.owner_first_name}
+              placeholder="First name"
+            />
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="owner_last_name">Owner Last Name</Label>
+            <Input
+              id="owner_last_name"
+              name="owner_last_name"
+              defaultValue={organization?.owner_last_name}
+              placeholder="Last name"
+            />
+          </div>
         </div>
         
         <div className="space-y-2">
-          <Label htmlFor="assigned_manager_id">Assigned Manager ID</Label>
+          <Label htmlFor="owner_email">Owner Email</Label>
           <Input
-            id="assigned_manager_id"
-            name="assigned_manager_id"
-            defaultValue={organization?.assigned_manager_id}
-            placeholder="Enter manager ID"
+            id="owner_email"
+            name="owner_email"
+            type="email"
+            defaultValue={organization?.owner_email}
+            placeholder="owner@organization.com"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="assigned_manager_contact">Assigned Manager Contact</Label>
-          <Select name="assigned_manager_contact" defaultValue={organization?.assigned_manager_contact || "none"}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select a manager" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">No manager assigned</SelectItem>
-              {userProfiles && userProfiles.length > 0 ? (
-                userProfiles.map((profile) => (
-                  <SelectItem key={profile.user_id} value={profile.user_id}>
-                    {profile.first_name} {profile.last_name} ({profile.email})
-                  </SelectItem>
-                ))
-              ) : (
-                <SelectItem value="loading" disabled>Loading user profiles...</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-        </div>
+      {/* Manager Information Section */}
+      <div className="border-t pt-4">
+        <h3 className="text-lg font-medium mb-4">Manager Information</h3>
         
-        <div className="space-y-2">
-          <Label htmlFor="vat_gst_number">VAT/GST Number</Label>
-          <Input
-            id="vat_gst_number"
-            name="vat_gst_number"
-            defaultValue={organization?.vat_gst_number}
+        <div className="flex items-center space-x-2 mb-4">
+          <Checkbox
+            id="assign_me_as_manager"
+            name="assign_me_as_manager"
+            checked={assignMeAsManager}
+            onCheckedChange={(checked) => {
+              console.log('🔄 Manager checkbox changed:', checked);
+              setAssignMeAsManager(!!checked);
+              
+              if (checked && user) {
+                console.log('🔍 Manager checkbox - Current user:', user);
+                console.log('🔍 Manager checkbox - User metadata:', user.user_metadata);
+                
+                // Get the form element to ensure we're working within the correct context
+                const form = document.querySelector('form');
+                if (!form) {
+                  console.error('❌ Form not found');
+                  return;
+                }
+                
+                // Auto-populate all manager fields with current user data
+                const managerIdInput = form.querySelector('[name="assigned_manager_id"]') as HTMLInputElement;
+                const managerContactInput = form.querySelector('[name="assigned_manager_contact"]') as HTMLInputElement;
+                const managerFirstNameInput = form.querySelector('[name="manager_first_name"]') as HTMLInputElement;
+                const managerLastNameInput = form.querySelector('[name="manager_last_name"]') as HTMLInputElement;
+                const managerEmailInput = form.querySelector('[name="manager_email"]') as HTMLInputElement;
+                
+                console.log('🔍 Manager inputs found:', {
+                  id: !!managerIdInput,
+                  contact: !!managerContactInput,
+                  firstName: !!managerFirstNameInput,
+                  lastName: !!managerLastNameInput,
+                  email: !!managerEmailInput
+                });
+                
+                // Only populate fields with actual data - user.id is the platform_id for current user
+                if (managerIdInput && user.id) {
+                  managerIdInput.value = user.id;
+                  managerIdInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerIdInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set manager ID (user platform_id):', user.id);
+                }
+                
+                // Manager Contact - use phone if available, otherwise email, but only if they exist
+                if (managerContactInput) {
+                  const phone = user.user_metadata?.phone;
+                  const email = user.email;
+                  const contact = phone || email;
+                  
+                  if (contact) {
+                    managerContactInput.value = contact;
+                    managerContactInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    managerContactInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    console.log('✅ Set manager contact:', contact, phone ? '(phone)' : '(email)');
+                  }
+                }
+                
+                // First Name - only if exists and not empty
+                if (managerFirstNameInput && user.user_metadata?.first_name) {
+                  managerFirstNameInput.value = user.user_metadata.first_name;
+                  managerFirstNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerFirstNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set manager first name:', user.user_metadata.first_name);
+                }
+                
+                // Last Name - only if exists and not empty
+                if (managerLastNameInput && user.user_metadata?.last_name) {
+                  managerLastNameInput.value = user.user_metadata.last_name;
+                  managerLastNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerLastNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set manager last name:', user.user_metadata.last_name);
+                }
+                
+                // Email - only if exists
+                if (managerEmailInput && user.email) {
+                  managerEmailInput.value = user.email;
+                  managerEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerEmailInput.dispatchEvent(new Event('change', { bubbles: true }));
+                  console.log('✅ Set manager email:', user.email);
+                }
+                
+                // Also show a toast notification
+                toast.success(`Auto-populated manager fields with ${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`);
+                console.log('✅ Auto-populated all manager fields with current user data');
+              } else if (!checked) {
+                // Clear all manager fields when unchecked
+                const form = document.querySelector('form');
+                if (!form) return;
+                
+                const managerIdInput = form.querySelector('[name="assigned_manager_id"]') as HTMLInputElement;
+                const managerContactInput = form.querySelector('[name="assigned_manager_contact"]') as HTMLInputElement;
+                const managerFirstNameInput = form.querySelector('[name="manager_first_name"]') as HTMLInputElement;
+                const managerLastNameInput = form.querySelector('[name="manager_last_name"]') as HTMLInputElement;
+                const managerEmailInput = form.querySelector('[name="manager_email"]') as HTMLInputElement;
+                
+                if (managerIdInput) {
+                  managerIdInput.value = '';
+                  managerIdInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerIdInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (managerContactInput) {
+                  managerContactInput.value = '';
+                  managerContactInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerContactInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (managerFirstNameInput) {
+                  managerFirstNameInput.value = '';
+                  managerFirstNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerFirstNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (managerLastNameInput) {
+                  managerLastNameInput.value = '';
+                  managerLastNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerLastNameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (managerEmailInput) {
+                  managerEmailInput.value = '';
+                  managerEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+                  managerEmailInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                
+                console.log('🔄 Cleared all manager fields');
+              }
+            }}
           />
+          <Label htmlFor="assign_me_as_manager" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+            Assign me as organization manager
+          </Label>
         </div>
-      </div>
 
-      {/* Assign me as org manager checkbox */}
-      <div className="flex items-center space-x-2">
-        <Checkbox
-          id="assign_me_as_manager"
-          checked={assignMeAsManager}
-          onCheckedChange={(checked) => {
-            setAssignMeAsManager(checked as boolean);
-            if (checked && currentUser && userProfiles && userProfiles.length > 0) {
-              // Find current user in profiles and auto-select them
-              const currentUserProfile = userProfiles.find(profile => profile.email === currentUser.email);
-              if (currentUserProfile) {
-                const select = document.querySelector('[name="assigned_manager_contact"]') as HTMLSelectElement;
-                if (select) {
-                  select.value = currentUserProfile.user_id;
-                  // Trigger change event
-                  select.dispatchEvent(new Event('change', { bubbles: true }));
+        {/* Manager Search Modal */}
+        <div className="space-y-2">
+          <Label className="text-sm font-medium">Or search for a manager:</Label>
+          <ManagerSearchModal
+            onSelectManager={(manager) => {
+              console.log('🔍 Selected manager data:', manager);
+              
+              // Only populate fields with actual data from global.profiles
+              const managerIdInput = document.querySelector('[name="assigned_manager_id"]') as HTMLInputElement;
+              const managerContactInput = document.querySelector('[name="assigned_manager_contact"]') as HTMLInputElement;
+              const managerFirstNameInput = document.querySelector('[name="manager_first_name"]') as HTMLInputElement;
+              const managerLastNameInput = document.querySelector('[name="manager_last_name"]') as HTMLInputElement;
+              const managerEmailInput = document.querySelector('[name="manager_email"]') as HTMLInputElement;
+              
+              // Manager ID - use platform_id (which is the user_id from profiles table)
+              if (managerIdInput && (manager.platform_id || manager.id)) {
+                const platformId = manager.platform_id || manager.id;
+                managerIdInput.value = platformId;
+                managerIdInput.dispatchEvent(new Event('input', { bubbles: true }));
+                console.log('✅ Set manager platform_id:', platformId);
+              }
+              
+              // Manager Contact - use phone if available, otherwise email
+              if (managerContactInput) {
+                const contactValue = manager.user_metadata?.phone || manager.email || '';
+                if (contactValue) {
+                  managerContactInput.value = contactValue;
+                  managerContactInput.dispatchEvent(new Event('input', { bubbles: true }));
                 }
               }
-            } else if (!checked) {
-              // Reset to "none" when unchecked
-              const select = document.querySelector('[name="assigned_manager_contact"]') as HTMLSelectElement;
-              if (select) {
-                select.value = "none";
-                select.dispatchEvent(new Event('change', { bubbles: true }));
+              
+              // First Name - only if exists
+              if (managerFirstNameInput && manager.user_metadata?.first_name) {
+                managerFirstNameInput.value = manager.user_metadata.first_name;
+                managerFirstNameInput.dispatchEvent(new Event('input', { bubbles: true }));
               }
-            }
-          }}
-        />
-        <Label htmlFor="assign_me_as_manager" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-          Assign me as organization manager
-        </Label>
+              
+              // Last Name - only if exists  
+              if (managerLastNameInput && manager.user_metadata?.last_name) {    
+                managerLastNameInput.value = manager.user_metadata.last_name;
+                managerLastNameInput.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              
+              // Email - only if exists
+              if (managerEmailInput && manager.email) {
+                managerEmailInput.value = manager.email;
+                managerEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              
+              toast.success(`Selected ${manager.user_metadata?.first_name || ''} ${manager.user_metadata?.last_name || ''} as manager`);
+            }}
+          />
+        </div>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="assigned_manager_id">Manager ID (user_platform_id)</Label>
+            <Input
+              id="assigned_manager_id"
+              name="assigned_manager_id"
+              defaultValue={organization?.assigned_manager_id}
+              placeholder="Manager's platform ID"
+            />
+            <p className="text-xs text-gray-500">Auto-populated from global.profiles</p>
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="assigned_manager_contact">Manager Contact</Label>
+            <Input
+              id="assigned_manager_contact"
+              name="assigned_manager_contact"
+              defaultValue={organization?.assigned_manager_contact}
+              placeholder="Manager's phone or email"
+            />
+            <p className="text-xs text-gray-500">Phone (preferred) or email from global.profiles - only if available</p>
+          </div>
+        </div>
+        
+        {/* Manager Profile Fields */}
+        <div className="grid grid-cols-3 gap-4 mt-4">
+          <div className="space-y-2">
+            <Label htmlFor="manager_first_name">Manager First Name</Label>
+            <Input
+              id="manager_first_name"
+              name="manager_first_name"
+              defaultValue={organization?.manager_first_name}
+              placeholder="First name"
+            />
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="manager_last_name">Manager Last Name</Label>
+            <Input
+              id="manager_last_name"
+              name="manager_last_name"
+              defaultValue={organization?.manager_last_name}
+              placeholder="Last name"
+            />
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="manager_email">Manager Email</Label>
+            <Input
+              id="manager_email"
+              name="manager_email"
+              type="email"
+              defaultValue={organization?.manager_email}
+              placeholder="manager@organization.com"
+            />
+          </div>
+        </div>
       </div>
+      {/* End Manager Information Section */}
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
@@ -760,6 +1298,18 @@ const PlatformOrganizations = () => {
             <h1 className="text-2xl font-bold text-foreground">Organizations & Entities</h1>
             <p className="text-muted-foreground mt-1">Manage all organizations, hospitals, stores, and entities</p>
           </div>
+          
+          <Button 
+            onClick={() => {
+              setOrgModalMode('create');
+              setSelectedOrgForModal(null);
+              setShowOrgModal(true);
+            }}
+            className="flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Create Organization
+          </Button>
         </div>
         
         {/* Header Actions */}
@@ -910,13 +1460,10 @@ const PlatformOrganizations = () => {
                     </TableCell>
                     <TableCell>
                       <div className="max-w-48">
-                        {org.contact_person && (
-                          <div className="font-medium text-sm truncate">{org.contact_person}</div>
-                        )}
                         {org.email && (
-                          <div className="text-xs text-muted-foreground truncate">{org.email}</div>
+                          <div className="text-sm truncate">{org.email}</div>
                         )}
-                        {!org.contact_person && !org.email && (
+                        {!org.email && (
                           <span className="text-muted-foreground text-sm">—</span>
                         )}
                       </div>
@@ -965,6 +1512,23 @@ const PlatformOrganizations = () => {
         </Card>
 
 
+        {/* Create Organization Dialog */}
+        <Dialog open={creatingOrg} onOpenChange={() => setCreatingOrg(false)}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Create New Organization</DialogTitle>
+              <DialogDescription>
+                Add a new organization to the platform with owner and manager assignment
+              </DialogDescription>
+            </DialogHeader>
+            
+            <OrganizationForm
+              onSubmit={handleCreateOrganization}
+              isSubmitting={createOrgMutation.isPending}
+            />
+          </DialogContent>
+        </Dialog>
+
         {/* Edit Organization Dialog */}
         <Dialog open={!!editingOrg} onOpenChange={() => setEditingOrg(null)}>
           <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
@@ -1006,10 +1570,7 @@ const PlatformOrganizations = () => {
                     <div>
                       <h4 className="font-medium mb-2">Contact Information</h4>
                       <div className="space-y-2 text-sm">
-                        <div className="flex items-center gap-2">
-                          <Mail className="h-4 w-4 text-muted-foreground" />
-                          <span>{managingOrg.billing_email}</span>
-                        </div>
+                        {/* Contact information removed */}
                       </div>
                     </div>
                     
@@ -1072,7 +1633,9 @@ const PlatformOrganizations = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setEditingOrg(managingOrg);
+                      setOrgModalMode('edit');
+                      setSelectedOrgForModal(managingOrg);
+                      setShowOrgModal(true);
                       setManagingOrg(null);
                     }}
                     className="flex items-center gap-2"
@@ -1257,6 +1820,20 @@ const PlatformOrganizations = () => {
             )}
           </DialogContent>
         </Dialog>
+
+        {/* Organization Modal - New Unified Modal */}
+        <OrganizationModal
+          isOpen={showOrgModal}
+          onClose={() => {
+            setShowOrgModal(false);
+            setSelectedOrgForModal(null);
+          }}
+          onSuccess={() => {
+            refetch();
+          }}
+          mode={orgModalMode}
+          organization={selectedOrgForModal}
+        />
       </div>
     </div>
   );

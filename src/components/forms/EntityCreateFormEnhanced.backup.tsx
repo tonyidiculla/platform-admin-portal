@@ -595,7 +595,7 @@ export const EntityCreateFormEnhanced: React.FC<EntityCreateFormProps> = ({
       } else {
         // For other entity types, use the unified CRUD function for creation
         const result = await supabase
-          .rpc('crud_entity_master_l01_function', {
+          .rpc('crud_entity_master_l01', {
             operation: 'CREATE',
             p_entity_type: entityType,
             p_entity_id: entityId,

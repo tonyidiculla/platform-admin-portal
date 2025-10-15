@@ -31,7 +31,6 @@ interface CouponData {
   usage_limit?: number;
   usage_count?: number;
   is_active: boolean;
-  applicable_solution_types?: string[];
   coupon_type: 'promo' | 'partner' | 'referral';
   minimum_order_value?: number;
   maximum_discount_amount?: number;
@@ -62,8 +61,7 @@ const Coupons = () => {
     maximum_discount_amount: 0,
     first_time_user_only: false,
     stackable: false,
-    campaign_name: '',
-    applicable_solution_types: []
+    campaign_name: ''
   });
   const {
     toast
@@ -127,8 +125,7 @@ const Coupons = () => {
           maximum_discount_amount: formData.maximum_discount_amount || undefined,
           first_time_user_only: formData.first_time_user_only || false,
           stackable: formData.stackable || false,
-          campaign_name: formData.campaign_name || undefined,
-          applicable_solution_types: formData.applicable_solution_types || undefined
+          campaign_name: formData.campaign_name || undefined
         });
         
         if (!result.success) {
@@ -156,8 +153,7 @@ const Coupons = () => {
           maximum_discount_amount: formData.maximum_discount_amount || undefined,
           first_time_user_only: formData.first_time_user_only || false,
           stackable: formData.stackable || false,
-          campaign_name: formData.campaign_name || undefined,
-          applicable_solution_types: formData.applicable_solution_types || undefined
+          campaign_name: formData.campaign_name || undefined
         });
         
         if (!result.success) {
@@ -228,8 +224,7 @@ const Coupons = () => {
       maximum_discount_amount: 0,
       first_time_user_only: false,
       stackable: false,
-      campaign_name: '',
-      applicable_solution_types: []
+      campaign_name: ''
     });
     setIsEditing(false);
   };

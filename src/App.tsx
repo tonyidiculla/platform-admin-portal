@@ -23,6 +23,7 @@ import PlatformProfiles from "./features/users/ProfilesPage";
 import PlatformEMR from "./features/emr/EMRPage";
 import ChannelPartnersPage from "./features/channel-partners/ChannelPartners";
 import CouponsPage from "./features/coupons/Coupons";
+import PlatformSystemManagement from "./components/PlatformSystemManagement";
 
 const queryClient = new QueryClient();
 
@@ -53,6 +54,7 @@ const App = () => (
                 <Route path="/emr" element={<Layout><PlatformEMR /></Layout>} />
                 <Route path="/channel-partners" element={<Layout><ChannelPartnersPage /></Layout>} />
                 <Route path="/coupons" element={<Layout><CouponsPage /></Layout>} />
+                <Route path="/platform-system" element={<Layout><PlatformSystemManagement /></Layout>} />
               </Routes>
             </EntityProvider>
           </OrganizationProvider>

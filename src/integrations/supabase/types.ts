@@ -1497,29 +1497,34 @@ export type Database = {
         }
         Returns: boolean
       }
-      update_global_organization_entity: {
+      crud_entity_master_l01: {
         Args: {
-          p_address?: string
-          p_billing_email: string
-          p_city?: string
-          p_contact_person?: string
-          p_country: string
-          p_currency?: string
-          p_description?: string
-          p_email?: string
-          p_emergency_contact_number?: string
-          p_entity_id: string
-          p_entity_name: string
+          operation: string
+          p_entity_id?: string
+          p_entity_name?: string
+          p_display_name?: string
           p_entity_type?: string
-          p_is_active?: boolean
-          p_language?: string
-          p_manager_name?: string
-          p_notes?: string
-          p_phone?: string
-          p_postal_code?: string
-          p_state?: string
+          p_organization_id?: string
+          p_is_active?: string
+          p_description?: string
+          p_billing_email?: string
           p_vat_gst_number?: string
+          p_address?: string
+          p_city?: string
+          p_state?: string
+          p_postal_code?: string
+          p_country?: string
+          p_phone?: string
+          p_email?: string
           p_website?: string
+          p_contact_person?: string
+          p_assigned_manager_id?: string
+          p_assigned_manager_contact?: string
+          p_currency?: string
+          p_language?: string
+          p_emergency_contact_number?: string
+          p_notes?: string
+          p_accent_color?: string
         }
         Returns: Json
       }
