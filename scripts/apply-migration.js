@@ -3,7 +3,7 @@
 // - Uses service role key (required for DDL) if available
 // - Verifies exec_sql helper availability
 // - Splits SQL safely (respects $$ function bodies)
-// - Skips GRANT statements (can’t run with lesser creds if not allowed)
+// - Skips GRANT statements (can't run with lesser creds if not allowed)
 // - Provides concise logging & error continuation
 
 import { createClient } from '@supabase/supabase-js';
@@ -28,12 +28,12 @@ const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SU
 const FALLBACK_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
 if (!SUPABASE_URL) {
-  console.error('❌ Missing SUPABASE_URL (or VITE_/NEXT_PUBLIC_/SUPABASE_URL). Add it to a local .env file.');
+  console.error('[ERROR] Missing SUPABASE_URL (or VITE_/NEXT_PUBLIC_/SUPABASE_URL). Add it to a local .env file.');
   process.exit(1);
 }
 
 if (!SERVICE_ROLE_KEY) {
-  console.warn('⚠️  No service role key supplied. DDL may fail. Provide SUPABASE_SERVICE_ROLE_KEY for full capability.');
+  console.warn('[warn]  No service role key supplied. DDL may fail. Provide SUPABASE_SERVICE_ROLE_KEY for full capability.');
 }
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY || FALLBACK_KEY, {
@@ -82,7 +82,7 @@ async function ensureExecSqlExists() {
   const { error } = await supabase.rpc('exec_sql', { query: 'select 1' });
   if (error) {
     if (/exec_sql/i.test(error.message)) {
-      console.error('❌ exec_sql function not found or not executable.');
+      console.error('[ERROR] exec_sql function not found or not executable.');
       console.error('Add it with (in Supabase SQL editor):');
       console.error(`\nCREATE OR REPLACE FUNCTION public.exec_sql(query text)\nRETURNS void AS $$ BEGIN EXECUTE query; END; $$ LANGUAGE plpgsql SECURITY DEFINER;\nREVOKE ALL ON FUNCTION public.exec_sql(text) FROM public;\nGRANT EXECUTE ON FUNCTION public.exec_sql(text) TO service_role;\n`);
       process.exit(1);
@@ -91,11 +91,11 @@ async function ensureExecSqlExists() {
 }
 
 async function applyMigration() {
-  console.log('🔄 Applying migration file');
-  console.log('📄 File:', MIGRATION_FILE);
+  console.log('[refresh] Applying migration file');
+  console.log('[doc] File:', MIGRATION_FILE);
 
   if (!existsSync(MIGRATION_FILE)) {
-    console.error('❌ Migration file not found. Pass a path: node scripts/apply-migration.js path/to/file.sql');
+    console.error('[ERROR] Migration file not found. Pass a path: node scripts/apply-migration.js path/to/file.sql');
     process.exit(1);
   }
 
@@ -103,7 +103,7 @@ async function applyMigration() {
   try {
     sql = readFileSync(MIGRATION_FILE, 'utf8');
   } catch (e) {
-    console.error('❌ Failed reading migration file:', e.message);
+    console.error('[ERROR] Failed reading migration file:', e.message);
     process.exit(1);
   }
 
@@ -114,9 +114,9 @@ async function applyMigration() {
     .filter(Boolean)
     .filter(s => !/^--\s*$/m.test(s));
 
-  console.log(`🧩 Parsed ${statements.length} statements.`);
+  console.log(`[puzzle] Parsed ${statements.length} statements.`);
   if (!SERVICE_ROLE_KEY) {
-    console.log('⚠️  Running WITHOUT service role key. Some statements may fail with permission errors.');
+    console.log('[warn]  Running WITHOUT service role key. Some statements may fail with permission errors.');
   }
 
   let successCount = 0;
@@ -124,35 +124,35 @@ async function applyMigration() {
 
   for (const stmt of statements) {
     if (/^grant\s/i.test(stmt)) {
-      console.log('⚠️  Skipping GRANT (manual or requires service role):', stmt.split('\n')[0]);
+      console.log('[warn]  Skipping GRANT (manual or requires service role):', stmt.split('\n')[0]);
       continue;
     }
-    const preview = stmt.replace(/\s+/g, ' ').slice(0, 90) + (stmt.length > 90 ? '…' : '');
-    process.stdout.write(`▶️  ${preview} `);
+    const preview = stmt.replace(/\s+/g, ' ').slice(0, 90) + (stmt.length > 90 ? '...' : '');
+    process.stdout.write(`>  ${preview} `);
     const { error } = await supabase.rpc('exec_sql', { query: stmt });
     if (error) {
       errorCount++;
-      process.stdout.write('\n   ❌ ' + error.message + '\n');
+      process.stdout.write('\n   [ERROR] ' + error.message + '\n');
     } else {
       successCount++;
-      process.stdout.write('✅\n');
+      process.stdout.write('[OK]\n');
     }
   }
 
-  console.log(`\n🎉 Done. Successful: ${successCount}, Errors: ${errorCount}`);
+  console.log(`\n[happy] Done. Successful: ${successCount}, Errors: ${errorCount}`);
 
   if (errorCount > 0) {
-    console.log('🔍 Review errors above. You can re-run after fixing issues or execute problem statements manually.');
+    console.log('[search] Review errors above. You can re-run after fixing issues or execute problem statements manually.');
   }
 
   // Optional post-migration smoke test (example function)
   if (statements.some(s => /get_platform_roles/i.test(s))) {
-    console.log('\n🧪 Testing get_platform_roles ...');
+    console.log('\n[lab] Testing get_platform_roles ...');
     const { data, error } = await supabase.rpc('get_platform_roles');
     if (error) {
-      console.log('   ❌ Test failed:', error.message);
+      console.log('   [ERROR] Test failed:', error.message);
     } else {
-      console.log('   ✅ Returned rows:', data?.length || 0);
+      console.log('   [OK] Returned rows:', data?.length || 0);
     }
   }
 }

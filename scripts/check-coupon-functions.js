@@ -6,18 +6,18 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
-  console.error('❌ Missing environment variables');
+  console.error('[ERROR] Missing environment variables');
   console.error('Available vars:', Object.keys(process.env).filter(key => key.includes('SUPABASE')));
   process.exit(1);
 }
 
-console.log('🔗 Using Supabase URL:', supabaseUrl);
-console.log('🔑 Using key type:', supabaseKey === process.env.SUPABASE_SERVICE_ROLE_KEY ? 'Service Role' : 'Publishable');
+console.log('[link] Using Supabase URL:', supabaseUrl);
+console.log('[key] Using key type:', supabaseKey === process.env.SUPABASE_SERVICE_ROLE_KEY ? 'Service Role' : 'Publishable');
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 async function checkCouponFunctions() {
-  console.log('🔍 Checking for coupon-related functions in the database...\n');
+  console.log('[search] Checking for coupon-related functions in the database...\n');
   
   const couponFunctions = [
     'apply_coupon',
@@ -49,10 +49,10 @@ async function checkCouponFunctions() {
     });
 
     if (error) {
-      console.error('❌ Error querying database:', error);
+      console.error('[ERROR] Error querying database:', error);
       
       // Fallback: Try direct SQL query
-      console.log('\n🔄 Trying alternative approach...\n');
+      console.log('\n[refresh] Trying alternative approach...\n');
       
       for (const funcName of couponFunctions) {
         try {
@@ -61,25 +61,25 @@ async function checkCouponFunctions() {
           
           if (testError) {
             if (testError.message.includes('function') && testError.message.includes('does not exist')) {
-              console.log(`❌ ${funcName}: Function does not exist`);
+              console.log(`[ERROR] ${funcName}: Function does not exist`);
             } else {
-              console.log(`✅ ${funcName}: Function exists (error: ${testError.message})`);
+              console.log(`[OK] ${funcName}: Function exists (error: ${testError.message})`);
             }
           } else {
-            console.log(`✅ ${funcName}: Function exists and callable`);
+            console.log(`[OK] ${funcName}: Function exists and callable`);
           }
         } catch (err) {
-          console.log(`❌ ${funcName}: Error testing function - ${err.message}`);
+          console.log(`[ERROR] ${funcName}: Error testing function - ${err.message}`);
         }
       }
       return;
     }
 
     if (!data || data.length === 0) {
-      console.log('❌ No coupon-related functions found in public schema\n');
+      console.log('[ERROR] No coupon-related functions found in public schema\n');
       
       // Double-check by testing each function
-      console.log('🔄 Double-checking by testing function calls...\n');
+      console.log('[refresh] Double-checking by testing function calls...\n');
       
       for (const funcName of couponFunctions) {
         try {
@@ -87,22 +87,22 @@ async function checkCouponFunctions() {
           
           if (testError) {
             if (testError.message.includes('function') && testError.message.includes('does not exist')) {
-              console.log(`❌ ${funcName}: Confirmed - Function does not exist`);
+              console.log(`[ERROR] ${funcName}: Confirmed - Function does not exist`);
             } else {
-              console.log(`⚠️  ${funcName}: Function exists but returned error: ${testError.message}`);
+              console.log(`[warn]  ${funcName}: Function exists but returned error: ${testError.message}`);
             }
           } else {
-            console.log(`✅ ${funcName}: Function exists and returned data`);
+            console.log(`[OK] ${funcName}: Function exists and returned data`);
           }
         } catch (err) {
-          console.log(`❌ ${funcName}: ${err.message}`);
+          console.log(`[ERROR] ${funcName}: ${err.message}`);
         }
       }
     } else {
-      console.log('✅ Found the following coupon-related functions:\n');
+      console.log('[OK] Found the following coupon-related functions:\n');
       
       data.forEach(func => {
-        console.log(`📋 Function: ${func.routine_name}`);
+        console.log(`[clipboard] Function: ${func.routine_name}`);
         console.log(`   Schema: ${func.routine_schema}`);
         console.log(`   Type: ${func.routine_type}`);
         console.log(`   Returns: ${func.return_type}\n`);
@@ -110,13 +110,13 @@ async function checkCouponFunctions() {
     }
 
   } catch (error) {
-    console.error('❌ Unexpected error:', error);
+    console.error('[ERROR] Unexpected error:', error);
   }
 }
 
 // Also check what functions are actually available
 async function listAllFunctions() {
-  console.log('\n📝 Listing all available functions in public schema...\n');
+  console.log('\n[note] Listing all available functions in public schema...\n');
   
   try {
     // Get all functions in public schema
@@ -133,7 +133,7 @@ async function listAllFunctions() {
     });
     
     if (error) {
-      console.log('❌ Could not query schema directly');
+      console.log('[ERROR] Could not query schema directly');
       
       // Try getting available RPC functions by testing known patterns
       const testFunctions = [
@@ -146,18 +146,18 @@ async function listAllFunctions() {
         'get_coupon_stats'
       ];
       
-      console.log('🔄 Testing known coupon function patterns...\n');
+      console.log('[refresh] Testing known coupon function patterns...\n');
       
       for (const func of testFunctions) {
         try {
           const { error: rpcError } = await supabase.rpc(func);
           if (rpcError && rpcError.message.includes('does not exist')) {
-            console.log(`❌ ${func}: Does not exist`);
+            console.log(`[ERROR] ${func}: Does not exist`);
           } else {
-            console.log(`✅ ${func}: Exists`);
+            console.log(`[OK] ${func}: Exists`);
           }
         } catch (err) {
-          console.log(`❓ ${func}: ${err.message}`);
+          console.log(`? ${func}: ${err.message}`);
         }
       }
     } else {
@@ -177,12 +177,12 @@ async function listAllFunctions() {
 }
 
 async function main() {
-  console.log('🚀 Connecting to Supabase database...\n');
+  console.log('[rocket] Connecting to Supabase database...\n');
   
   await checkCouponFunctions();
   await listAllFunctions();
   
-  console.log('\n✅ Database check complete!');
+  console.log('\n[OK] Database check complete!');
 }
 
 main().catch(console.error);

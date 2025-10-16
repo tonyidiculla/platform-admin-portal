@@ -29,7 +29,7 @@ async function testTypeIssue() {
     if (error1) {
       console.error('Minimal update error:', error1);
     } else {
-      console.log('✅ Minimal update works');
+      console.log('[OK] Minimal update works');
     }
 
     // Test 2: Try with text fields that might cause issues
@@ -46,7 +46,7 @@ async function testTypeIssue() {
     if (error2) {
       console.error('Text fields error:', error2);
     } else {
-      console.log('✅ Text fields work');
+      console.log('[OK] Text fields work');
     }
 
     // Test 3: Try with UUID fields that might cause issues
@@ -62,7 +62,7 @@ async function testTypeIssue() {
     if (error3) {
       console.error('UUID fields error:', error3);
     } else {
-      console.log('✅ UUID fields work');
+      console.log('[OK] UUID fields work');
     }
 
     // Test 4: Try with boolean field
@@ -78,7 +78,7 @@ async function testTypeIssue() {
     if (error4) {
       console.error('Boolean field error:', error4);
     } else {
-      console.log('✅ Boolean field works');
+      console.log('[OK] Boolean field works');
     }
 
     // Test 5: Try exactly what the frontend is doing
@@ -99,7 +99,7 @@ async function testTypeIssue() {
     if (error5) {
       console.error('Frontend-like error:', error5);
     } else {
-      console.log('✅ Frontend-like parameters work');
+      console.log('[OK] Frontend-like parameters work');
     }
 
   } catch (error) {

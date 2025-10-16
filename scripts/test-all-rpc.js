@@ -8,7 +8,7 @@ const supabase = createClient(
 );
 
 async function testAllRPCFunctions() {
-  console.log('🔍 Testing all RPC functions from types.ts\n');
+  console.log('[search] Testing all RPC functions from types.ts\n');
   
   // Extract all RPC function names from the types file
   const rpcFunctions = [
@@ -56,17 +56,17 @@ async function testAllRPCFunctions() {
     }
   }
 
-  console.log(`✅ WORKING RPC FUNCTIONS (${working.length}):`);
+  console.log(`[OK] WORKING RPC FUNCTIONS (${working.length}):`);
   working.forEach(rpc => {
     console.log(`   ${rpc.name} - Sample: ${rpc.sampleKeys} ${rpc.hasData ? '(has data)' : '(empty)'}`);
   });
 
-  console.log(`\n❌ BROKEN RPC FUNCTIONS (${broken.length}):`);
+  console.log(`\n[ERROR] BROKEN RPC FUNCTIONS (${broken.length}):`);
   broken.forEach(rpc => {
     console.log(`   ${rpc.name} - Error: ${rpc.error}`);
   });
 
-  console.log(`\n📊 Summary: ${working.length} working, ${broken.length} broken`);
+  console.log(`\n[chart] Summary: ${working.length} working, ${broken.length} broken`);
 }
 
 testAllRPCFunctions().catch(console.error);

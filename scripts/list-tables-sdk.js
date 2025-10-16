@@ -28,7 +28,7 @@ async function listTables() {
     const { data, error } = await supabase.rpc('exec_sql', { query });
     
     if (error) {
-      console.log('❌ RPC exec_sql not available, trying direct schema query...');
+      console.log('[ERROR] RPC exec_sql not available, trying direct schema query...');
       
       // Try querying specific schema tables directly
       if (schemaArg === 'global') {
@@ -42,9 +42,9 @@ async function listTables() {
         for (const table of tables) {
           try {
             const { error: testError } = await supabase.schema('global').from(table).select('*').limit(0);
-            console.log(`  ✅ ${table} - ${testError ? 'error: ' + testError.message : 'accessible'}`);
+            console.log(`  [OK] ${table} - ${testError ? 'error: ' + testError.message : 'accessible'}`);
           } catch (e) {
-            console.log(`  ❌ ${table} - ${e.message}`);
+            console.log(`  [ERROR] ${table} - ${e.message}`);
           }
         }
       }

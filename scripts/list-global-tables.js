@@ -8,7 +8,7 @@ const supabase = createClient(
 );
 
 async function listGlobalSchemaViaRPC() {
-  console.log('📋 Global Schema Tables (via RPC functions)\n');
+  console.log('[clipboard] Global Schema Tables (via RPC functions)\n');
   
   const workingRPCs = [
     { name: 'get_global_coupons', table: 'coupons/discounts table', description: 'Global coupon and discount management' },
@@ -24,32 +24,32 @@ async function listGlobalSchemaViaRPC() {
     { name: 'get_global_channel_partners', table: 'channel_partners/entity_master_l01', error: 'relation entity_master_l01 does not exist' }
   ];
 
-  console.log('✅ WORKING TABLES (accessible via RPC):');
+  console.log('[OK] WORKING TABLES (accessible via RPC):');
   for (const rpc of workingRPCs) {
     try {
       const { data, error } = await supabase.rpc(rpc.name).limit(1);
       if (!error && data) {
         const sampleKeys = data[0] ? Object.keys(data[0]).slice(0, 5).join(', ') : 'no data';
-        console.log(`   📊 ${rpc.table}`);
+        console.log(`   [chart] ${rpc.table}`);
         console.log(`      RPC: ${rpc.name}`);
         console.log(`      Purpose: ${rpc.description}`);
         console.log(`      Sample columns: ${sampleKeys}`);
         console.log(`      Records: ${data.length > 0 ? 'Has data' : 'Empty'}\n`);
       }
     } catch (err) {
-      console.log(`   ❌ ${rpc.table}: ${err.message}\n`);
+      console.log(`   [ERROR] ${rpc.table}: ${err.message}\n`);
     }
   }
 
-  console.log('❌ PROBLEMATIC TABLES (RPC functions have issues):');
+  console.log('[ERROR] PROBLEMATIC TABLES (RPC functions have issues):');
   for (const rpc of brokenRPCs) {
-    console.log(`   🔧 ${rpc.table}`);
+    console.log(`   [tool] ${rpc.table}`);
     console.log(`      RPC: ${rpc.name}`);
     console.log(`      Issue: ${rpc.error}\n`);
   }
 
   // Also check what other tables are referenced in code
-  console.log('📝 ADDITIONAL TABLES (from code analysis):');
+  console.log('[note] ADDITIONAL TABLES (from code analysis):');
   const codeTables = [
     'profiles - User authentication profiles',
     'modules_master_l01 - Platform module definitions', 
@@ -59,7 +59,7 @@ async function listGlobalSchemaViaRPC() {
   ];
   
   for (const table of codeTables) {
-    console.log(`   📋 ${table}`);
+    console.log(`   [clipboard] ${table}`);
   }
 }
 
