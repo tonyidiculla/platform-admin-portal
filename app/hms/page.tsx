@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { StandardizedHeader } from '@/components/ui/standardized-header'
+import { StandardizedHeaderWithSuspense } from '@/components/ui/standardized-header-with-suspense'
 import { supabase } from '@/lib/supabase/client'
 import { Building, Users, Calendar, TrendingUp, Settings, Eye } from 'lucide-react'
 
@@ -121,7 +121,7 @@ export default function HMSManagementPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50">
-        <StandardizedHeader />
+        <StandardizedHeaderWithSuspense />
         <div className="container mx-auto px-6 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
@@ -133,7 +133,7 @@ export default function HMSManagementPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50">
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="container mx-auto px-6 py-8">
         {/* Page Header */}

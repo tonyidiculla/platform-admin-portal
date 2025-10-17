@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { StandardizedHeader } from '@/components/ui/standardized-header'
+import { StandardizedHeaderWithSuspense } from '@/components/ui/standardized-header-with-suspense'
 import { Building2, MapPin, Users, TrendingUp, Eye, Phone } from 'lucide-react'
 
 interface PhysicalStore {
@@ -109,7 +109,7 @@ export default function PhysicalStoresPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-red-50">
-        <StandardizedHeader />
+        <StandardizedHeaderWithSuspense />
         <div className="container mx-auto px-6 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-amber-600"></div>
@@ -121,7 +121,7 @@ export default function PhysicalStoresPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-red-50">
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="container mx-auto px-6 py-8">
         {/* Page Header */}

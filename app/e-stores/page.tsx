@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { StandardizedHeader } from '@/components/ui/standardized-header'
+import { StandardizedHeaderWithSuspense } from '@/components/ui/standardized-header-with-suspense'
 import { Store, TrendingUp, Package, DollarSign, Eye, Settings } from 'lucide-react'
 
 interface EStore {
@@ -111,7 +111,7 @@ export default function EStoresManagementPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-rose-50">
-        <StandardizedHeader />
+        <StandardizedHeaderWithSuspense />
         <div className="container mx-auto px-6 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
@@ -123,7 +123,7 @@ export default function EStoresManagementPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-rose-50">
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="container mx-auto px-6 py-8">
         {/* Page Header */}

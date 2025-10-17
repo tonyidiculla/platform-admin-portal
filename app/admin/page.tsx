@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { StandardizedHeader } from '@/components/ui/standardized-header'
+import { StandardizedHeaderWithSuspense } from '@/components/ui/standardized-header-with-suspense'
 import { Settings, Database, Shield, Server, Globe, Users, Activity, Cpu } from 'lucide-react'
 
 export default function SystemAdminPage() {
@@ -45,7 +45,7 @@ export default function SystemAdminPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-gray-50 to-zinc-50">
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="container mx-auto px-6 py-8">
         {/* Page Header */}

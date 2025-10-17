@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { StandardizedHeader } from "@/components/ui/standardized-header"
+import { StandardizedHeaderWithSuspense } from "@/components/ui/standardized-header-with-suspense"
 import { usePlatformStats } from "@/lib/hooks/use-platform-stats"
 import { Building, ArrowRight, Loader2, CreditCard, Store, ShoppingBag } from "lucide-react"
 
@@ -31,7 +31,7 @@ const SubscriptionsPage = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-100 via-slate-100/60 to-red-100/40 dark:from-blue-900 dark:via-slate-900/60 dark:to-red-900/40">
       {/* Standardized Header */}
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         

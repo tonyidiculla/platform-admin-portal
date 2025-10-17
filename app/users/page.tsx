@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { StandardizedHeader } from '@/components/ui/standardized-header'
+import { StandardizedHeaderWithSuspense } from '@/components/ui/standardized-header-with-suspense'
 import { useToast } from '@/components/ui/use-toast'
 import { useLocationCurrency } from '@/lib/hooks/useLocationCurrency'
 import { supabase } from '@/lib/supabase/client'
@@ -784,7 +784,7 @@ export default function UsersManagementPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-red-50">
-        <StandardizedHeader />
+        <StandardizedHeaderWithSuspense />
         <div className="container mx-auto px-6 py-8">
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-600"></div>
@@ -796,7 +796,7 @@ export default function UsersManagementPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-red-50">
-      <StandardizedHeader />
+      <StandardizedHeaderWithSuspense />
       
       <div className="container mx-auto px-6 py-8">
         {/* Page Header */}

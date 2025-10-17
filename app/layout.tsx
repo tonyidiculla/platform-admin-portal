@@ -45,13 +45,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  console.log('LAYOUT: About to render SessionRestorer')
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className} suppressHydrationWarning>
+    <html lang="en">
+      <body className={inter.className}>
         <ClientProviders>
-          <Suspense fallback={null}>
-            <SessionRestorer />
-          </Suspense>
+          <SessionRestorer />
+          {/* Test comment */}
           {children}
           <Toaster />
         </ClientProviders>

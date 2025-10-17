@@ -4,6 +4,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@furfield/auth-service'
 import { FurfieldLogo } from '@/components/FurfieldLogo'
 import { createClient } from '@/lib/supabase/client'
@@ -14,12 +15,15 @@ interface StandardizedHeaderProps {
   homeRoute?: string
 }
 
+export type { StandardizedHeaderProps }
+
 export function StandardizedHeader({ 
   title = 'Platform Administration', 
   subtitle = 'Platform Management Portal',
   homeRoute = '/'
 }: StandardizedHeaderProps) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { user, signOut } = useAuth()
   const [uploading, setUploading] = useState(false)
   const [menuError, setMenuError] = useState<string | null>(null)
@@ -29,6 +33,38 @@ export function StandardizedHeader({
   const [profileLoaded, setProfileLoaded] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   
+    // Debug user changes
+  useEffect(() => {
+    const timestamp = new Date().toISOString()
+    console.log(`[${timestamp}] [StandardizedHeader] User changed:`, user)
+    console.log(`[${timestamp}] [StandardizedHeader] User id:`, user?.id)
+    console.log(`[${timestamp}] [StandardizedHeader] User email:`, user?.email)
+    
+    // If user is not authenticated and we're not in the process of restoring session,
+    // redirect to auth service after a short delay to allow session restoration to complete
+    const hasTokens = searchParams.get('access_token') && searchParams.get('refresh_token')
+    console.log(`[${timestamp}] [StandardizedHeader] Redirect check:`, { user: !!user, hasTokens })
+    
+    // For debugging: don't redirect, just show placeholders
+    // if (!user && !hasTokens) {
+    //   console.log(`[${timestamp}] [StandardizedHeader] No user and no tokens, will redirect to auth service in 2 seconds...`)
+    //   setTimeout(() => {
+    //     // Double-check that we still don't have a user
+    //     console.log(`[${new Date().toISOString()}] [StandardizedHeader] Timeout check - user:`, !!user)
+    //     if (!user) {
+    //       console.log(`[${new Date().toISOString()}] [StandardizedHeader] Still no user after delay, redirecting to auth service...`)
+    //       window.location.href = `http://localhost:8000?t=${Date.now()}`
+    //     } else {
+    //       console.log(`[${new Date().toISOString()}] [StandardizedHeader] User found after delay, skipping redirect`)
+    //     }
+    //   }, 2000)
+    // } else if (!user && hasTokens) {
+    //   console.log(`[${timestamp}] [StandardizedHeader] No user but tokens present, waiting for session restoration...`)
+    // } else if (user) {
+    //   console.log(`[${timestamp}] [StandardizedHeader] User authenticated, no redirect needed`)
+    // }
+  }, [user, searchParams])
+
   useEffect(() => {
     if (user) {
       setProfileLoaded(false)
@@ -43,8 +79,8 @@ export function StandardizedHeader({
       .join(' ')
   }
 
-  const email = user?.email ?? "guest@platform.app"
-  const rawDisplayName = userName || user?.full_name || user?.user_metadata?.name || email?.split('@')[0] || "Guest"
+  const userId = user?.id ?? "guest"
+  const rawDisplayName = userName || user?.full_name || user?.user_metadata?.name || userId || "Guest"
   const displayName = capitalizeName(rawDisplayName)
   const initials = displayName
     .split(' ')
@@ -57,17 +93,39 @@ export function StandardizedHeader({
   
   const roleDisplayName = userRole
 
+  console.log('[StandardizedHeader] Computed values:', {
+    userId,
+    userName,
+    rawDisplayName,
+    displayName,
+    initials,
+    avatarUrl,
+    roleDisplayName
+  })
+
   // Fetch complete user profile from database
   useEffect(() => {
     async function fetchUserProfile() {
-  if (!user?.id || profileLoaded) return
+      console.log('[StandardizedHeader] ===== STARTING PROFILE FETCH =====')
+      console.log('[StandardizedHeader] useEffect triggered, user:', user)
+      console.log('[StandardizedHeader] user?.id:', user?.id)
+      console.log('[StandardizedHeader] user?.email:', user?.email)
+      console.log('[StandardizedHeader] profileLoaded:', profileLoaded)
 
+      if (!user?.id || profileLoaded) {
+        console.log('[StandardizedHeader] ===== SKIPPING PROFILE FETCH =====')
+        console.log('[StandardizedHeader] Reason:', !user?.id ? 'no user id' : 'already loaded')
+        return
+      }
+
+      console.log('[StandardizedHeader] ===== FETCHING PROFILE =====')
       try {
-  console.log('[profile] Fetching user profile for:', user.email)
+        console.log('[profile] Fetching user profile for user_id:', user.id)
         setProfileLoaded(true)
-        
+
         const supabase = createClient()
-        
+        console.log('[profile] Created supabase client')
+
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: profile, error: profileError } = await (supabase as any)
           .schema('master_data')
@@ -76,30 +134,41 @@ export function StandardizedHeader({
           .eq('user_id', user.id)
           .single()
 
+        console.log('[profile] ===== QUERY RESULTS =====')
+        console.log('[profile] Profile data:', profile)
+        console.log('[profile] Profile error:', profileError)
+
         if (profileError) {
+          console.error('[profile] ===== PROFILE QUERY ERROR =====')
           console.error('Error fetching user profile:', {
             message: profileError.message,
             code: profileError.code,
             details: profileError.details,
             hint: profileError.hint
           })
+          setProfileLoaded(false) // Allow retry
           return
         }
 
         if (profile) {
-          console.log('[profile] Profile fetched:', profile)
+          console.log('[profile] ===== PROFILE FOUND =====')
+          console.log('[profile] Raw profile:', profile)
           
           // Combine first_name + last_name
           const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim()
+          console.log('[profile] Computed fullName:', fullName)
+          
           if (fullName) {
             setUserName(fullName)
             console.log('[profile] Display name set to:', fullName)
+          } else {
+            console.log('[profile] No name found in profile')
           }
-
-          // Note: Avatar is loaded from user.user_metadata.avatar_url (set during upload)
 
           // Fetch user's actual role
           if (profile.user_platform_id) {
+            console.log('[profile] ===== FETCHING ROLE =====')
+            console.log('[profile] user_platform_id:', profile.user_platform_id)
             const userPlatformId = profile.user_platform_id
             
             // Get role assignments
@@ -110,13 +179,17 @@ export function StandardizedHeader({
               .select('platform_role_id')
               .eq('user_platform_id', userPlatformId)
 
+            console.log('[profile] Role assignments query result:', { roleAssignments, roleError })
+
             if (roleError || !roleAssignments || roleAssignments.length === 0) {
-              console.log('[profile] No role assignments found')
+              console.log('[profile] No role assignments found, using default')
               return
             }
 
-            // Get role details with display_name
+            // Get role details
             const roleIds = roleAssignments.map((r: { platform_role_id: number }) => r.platform_role_id)
+            console.log('[profile] Role IDs:', roleIds)
+            
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const { data: roles, error: rolesError } = await (supabase as any)
               .schema('master_data')
@@ -125,8 +198,10 @@ export function StandardizedHeader({
               .in('id', roleIds)
               .order('privilege_level', { ascending: true })
 
+            console.log('[profile] Roles query result:', { roles, rolesError })
+
             if (rolesError || !roles || roles.length === 0) {
-              console.log('[profile] Could not fetch role details')
+              console.log('[profile] Could not fetch role details, using default')
               return
             }
 
@@ -134,13 +209,49 @@ export function StandardizedHeader({
             const primaryRole = roles[0]
             const roleDisplay = primaryRole.display_name || primaryRole.role_name
             setUserRole(roleDisplay)
-            console.log('[profile] Role set to:', roleDisplay)
+            console.log('[profile] ===== PLATFORM ROLE SET =====')
+            console.log('[profile] Role set to:', roleDisplay, 'from role:', primaryRole)
+
+            // Step 6: Check hospital-specific role assignments for additional context
+            console.log('[profile] ===== CHECKING HOSPITAL ROLE ASSIGNMENTS =====')
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const { data: hospitalAssignments, error: hospitalError } = await (supabase as any)
+              .schema('master_data')
+              .from('employee_to_hospital_role_assignment')
+              .select('hospital_id, role_id, assignment_status, hospital_name')
+              .eq('user_platform_id', userPlatformId)
+              .eq('assignment_status', 'active')
+
+            console.log('[profile] Hospital assignments:', hospitalAssignments)
+            console.log('[profile] Hospital assignments error:', hospitalError)
+
+            if (hospitalAssignments && hospitalAssignments.length > 0) {
+              console.log('[profile] ===== HOSPITAL ASSIGNMENTS FOUND =====')
+              console.log('[profile] User has', hospitalAssignments.length, 'active hospital assignments')
+              // Could store hospital assignments for later use in component state if needed
+            } else {
+              console.log('[profile] ===== NO HOSPITAL ASSIGNMENTS =====')
+            }
+
+            console.log('[profile] ===== COMPLETE PRIVILEGE VALIDATION CHAIN =====')
+            console.log('[profile] 1. auth.id →', user.id)
+            console.log('[profile] 2. profiles.user_id → profile found')
+            console.log('[profile] 3. profiles.user_platform_id →', userPlatformId)
+            console.log('[profile] 4. user_to_role_assignment.platform_role_id →', roleIds)
+            console.log('[profile] 5. platform_roles.id →', primaryRole.role_name)
+            console.log('[profile] 6. employee_to_hospital_role_assignment.user_platform_id →', hospitalAssignments?.length || 0, 'assignments')
+          } else {
+            console.log('[profile] No user_platform_id found')
           }
+        } else {
+          console.log('[profile] ===== NO PROFILE FOUND =====')
         }
       } catch (error) {
-  console.error('Exception fetching user profile:', error)
+        console.error('[profile] ===== EXCEPTION =====')
+        console.error('Exception fetching user profile:', error)
         setProfileLoaded(false) // Allow retry on error
       }
+      console.log('[StandardizedHeader] ===== PROFILE FETCH COMPLETE =====')
     }
 
     fetchUserProfile()
@@ -236,7 +347,7 @@ export function StandardizedHeader({
         </Link>
 
         <nav className="flex items-center gap-3 sm:gap-4">
-          {user && (
+          {user ? (
             <>
               <Link 
                 href={homeRoute}
@@ -329,6 +440,33 @@ export function StandardizedHeader({
               ) : null}
             </div>
             </>
+          ) : (
+            // Placeholder content for unauthenticated users (guest state)
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-slate-400 via-slate-500 to-slate-600 text-base font-semibold text-white shadow-inner">
+                {initials}
+              </div>
+              <div className="flex items-center gap-2 px-3 py-1.5">
+                <div className="hidden text-sm text-slate-600 sm:flex sm:flex-col">
+                  <span className="font-medium text-slate-700">
+                    {displayName}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    {roleDisplayName}
+                  </span>
+                </div>
+                <span className="text-sm font-medium text-slate-700 sm:hidden">
+                  {displayName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.location.href = `http://localhost:8000?t=${Date.now()}`}
+                className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-300"
+              >
+                Sign In
+              </button>
+            </div>
           )}
         </nav>
       </div>
